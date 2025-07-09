@@ -62,6 +62,7 @@ dependencies:
   
   # Notifications
   flutter_local_notifications: ^17.2.2
+  timezone: ^0.9.4
   
   # UI & Icons
   google_fonts: ^6.2.1

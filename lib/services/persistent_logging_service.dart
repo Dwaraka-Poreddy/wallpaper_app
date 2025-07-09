@@ -151,8 +151,9 @@ class PersistentLoggingService {
 
   Future<String> getBackgroundTaskLogs({int lines = 50}) async {
     try {
-      if (!await _backgroundLogFile.exists())
+      if (!await _backgroundLogFile.exists()) {
         return 'No background task logs available';
+      }
 
       final content = await _backgroundLogFile.readAsString();
       final allLines =

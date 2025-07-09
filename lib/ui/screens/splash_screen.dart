@@ -1,7 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../bloc/wallpaper/wallpaper_bloc.dart';
-import '../../bloc/wallpaper/wallpaper_event.dart';
 import 'home_screen.dart';
 import '../../services/logging_service.dart';
 
@@ -81,7 +78,7 @@ class _SplashScreenState extends State<SplashScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -99,7 +96,7 @@ class _SplashScreenState extends State<SplashScreen> {
               'Wallpaper Manager',
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onBackground,
+                color: theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 48),
@@ -115,7 +112,7 @@ class _SplashScreenState extends State<SplashScreen> {
               Text(
                 _statusMessage,
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onBackground,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ],
@@ -141,7 +138,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   _errorMessage,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onBackground,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -160,7 +157,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ],
 
             if (!_isInitializing && !_hasError) ...[
-              Icon(
+              const Icon(
                 Icons.check_circle,
                 size: 40,
                 color: Colors.green,

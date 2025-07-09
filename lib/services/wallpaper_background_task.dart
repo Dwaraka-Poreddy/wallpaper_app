@@ -61,6 +61,8 @@ class WallpaperBackgroundTask {
           requiresDeviceIdle: false,
           requiresStorageNotLow: false,
         ),
+        backoffPolicy: BackoffPolicy.linear,
+        backoffPolicyDelay: const Duration(minutes: 1),
         inputData: {
           'requested_interval_seconds': intervalSeconds,
           'actual_interval_minutes': actualIntervalMinutes,

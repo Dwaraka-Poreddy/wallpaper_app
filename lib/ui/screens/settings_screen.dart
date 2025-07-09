@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../bloc/settings/settings_bloc.dart';
 import '../../bloc/settings/settings_event.dart';
@@ -91,6 +92,8 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _buildWallpaperSection(context, settings),
+              const SizedBox(height: 24),
+              _buildBackgroundTaskSection(context, settings),
               const SizedBox(height: 24),
               _buildSecuritySection(context, settings),
               const SizedBox(height: 24),
@@ -208,6 +211,102 @@ class SettingsScreen extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackgroundTaskSection(
+      BuildContext context, AppSettings settings) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Background Tasks',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 16),
+
+            // Notification toggle
+            SwitchListTile(
+              title: const Text('Show Notifications'),
+              subtitle: const Text('Get notified when wallpaper changes'),
+              value: settings.enableNotifications,
+              onChanged: (value) {
+                context.read<SettingsBloc>().add(UpdateNotifications(value));
+              },
+            ),
+
+            if (settings.autoRefreshEnabled) ...[
+              const Divider(),
+
+              // Background task info
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer
+                      .withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Background Rotation Info',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      settings.refreshIntervalSeconds < 900
+                          ? 'Short intervals (< 15 min) only work when app is active. Background tasks use 15-minute minimum due to Android system limitations.'
+                          : 'Background wallpaper rotation is active. If it stops working, you may need to disable battery optimization.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Battery optimization button
+              ListTile(
+                leading: Icon(
+                  Icons.battery_saver,
+                  color: Theme.of(context).colorScheme.secondary,
+                ),
+                title: const Text('Battery Optimization'),
+                subtitle: const Text(
+                    'Disable battery optimization for reliable background tasks'),
+                trailing: OutlinedButton(
+                  onPressed: () => _openBatteryOptimizationSettings(context),
+                  child: const Text('Settings'),
                 ),
               ),
             ],
@@ -459,5 +558,52 @@ class SettingsScreen extends StatelessWidget {
       case WallpaperRotationType.mixed:
         return 'Rotate both public and private wallpapers';
     }
+  }
+
+  void _openBatteryOptimizationSettings(BuildContext context) async {
+    try {
+      const platform = MethodChannel('wallpaper_manager');
+      await platform.invokeMethod('openBatteryOptimizationSettings');
+    } catch (e) {
+      // Fallback: Show manual instructions
+      if (!context.mounted) return;
+      _showBatteryOptimizationDialog(context);
+    }
+  }
+
+  void _showBatteryOptimizationDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Battery Optimization'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'For reliable background wallpaper rotation, please disable battery optimization for this app:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 16),
+            Text('1. Go to Settings > Apps > Wallpaper App'),
+            SizedBox(height: 8),
+            Text('2. Tap "Battery" or "Battery optimization"'),
+            SizedBox(height: 8),
+            Text('3. Select "Don\'t optimize" or "Allow background activity"'),
+            SizedBox(height: 16),
+            Text(
+              'The exact steps may vary depending on your device manufacturer.',
+              style: TextStyle(fontStyle: FontStyle.italic),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 }

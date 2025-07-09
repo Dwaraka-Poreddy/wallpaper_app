@@ -851,7 +851,9 @@ class _LogsScreenState extends State<LogsScreen> {
             TextButton(
               onPressed: () async {
                 await persistentLogger.clearLogs();
+                if (!context.mounted) return;
                 Navigator.of(context).pop();
+                if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Background logs cleared')),
                 );

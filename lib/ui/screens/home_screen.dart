@@ -26,9 +26,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Load initial data
-    context.read<WallpaperBloc>().add(const LoadWallpapers());
-    context.read<SettingsBloc>().add(LoadSettings());
+
+    // Ensure data loads right away when screen appears
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Load initial data
+      context.read<WallpaperBloc>().add(const LoadWallpapers());
+      context.read<SettingsBloc>().add(LoadSettings());
+    });
   }
 
   @override

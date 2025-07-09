@@ -154,12 +154,12 @@ Future<void> _performWallpaperRefresh() async {
     );
 
     // Set random wallpaper for both home and lock screen
-    final success =
+    final wallpaperSet =
         await wallpaperService.setRandomBothWallpapers(wallpaperType);
 
-    if (success) {
+    if (wallpaperSet != null) {
       await logger.info(
-        'Wallpaper refreshed successfully',
+        'Wallpaper refreshed successfully: ${wallpaperSet.name}',
         category: LoggingService.categoryBackground,
       );
     } else {

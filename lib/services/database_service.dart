@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../models/wallpaper.dart';
 import '../models/app_log.dart';
-import '../services/logging_service.dart';
 
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
@@ -13,7 +13,15 @@ class DatabaseService {
 
   DatabaseService._internal();
 
-  final LoggingService _logger = LoggingService();
+  // Helper method to log errors without circular dependency
+  void _logError(String message, {String? stackTrace}) {
+    developer.log(
+      message,
+      name: 'DatabaseService',
+      level: 1000, // Error level
+      stackTrace: stackTrace != null ? StackTrace.fromString(stackTrace) : null,
+    );
+  }
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -90,9 +98,8 @@ class DatabaseService {
           final wallpaper = Wallpaper.fromJson(map);
           wallpapers.add(wallpaper);
         } catch (e, stack) {
-          _logger.error(
+          _logError(
             'Error parsing wallpaper: $e',
-            category: LoggingService.categoryWallpaper,
             stackTrace: stack.toString(),
           );
           // Skip invalid wallpaper rather than crashing
@@ -118,9 +125,8 @@ class DatabaseService {
           final wallpaper = Wallpaper.fromJson(map);
           wallpapers.add(wallpaper);
         } catch (e, stack) {
-          _logger.error(
+          _logError(
             'Error parsing wallpaper by type: $e',
-            category: LoggingService.categoryWallpaper,
             stackTrace: stack.toString(),
           );
           // Skip invalid wallpaper rather than crashing
@@ -145,9 +151,8 @@ class DatabaseService {
       try {
         return Wallpaper.fromJson(maps.first);
       } catch (e, stack) {
-        _logger.error(
+        _logError(
           'Error parsing random wallpaper: $e',
-          category: LoggingService.categoryWallpaper,
           stackTrace: stack.toString(),
         );
         return null;
@@ -169,9 +174,8 @@ class DatabaseService {
       try {
         return Wallpaper.fromJson(maps.first);
       } catch (e, stack) {
-        _logger.error(
+        _logError(
           'Error parsing wallpaper by ID: $e',
-          category: LoggingService.categoryWallpaper,
           stackTrace: stack.toString(),
         );
         return null;
@@ -210,62 +214,48 @@ class DatabaseService {
     }, operationName: "update wallpaper last used");
   }
 
-  // Log CRUD operations
+  // Log operations
   Future<void> insertLog(AppLog log) async {
-    return _handleDatabaseOperation(() async {
+    try {
       final db = await database;
-      final logData = log.toJson();
-
-      // Ensure metadata is stored as a string
-      if (logData['metadata'] != null && logData['metadata'] is Map) {
-        logData['metadata'] = logData['metadata'].toString();
-      }
-
-      await db.insert('logs', logData);
-    }, operationName: "log insertion");
+      await db.insert('logs', log.toJson());
+    } catch (e) {
+      // Don't use _logError here to avoid potential recursion
+      developer.log(
+        'Error inserting log: $e',
+        name: 'DatabaseService',
+        level: 1000,
+      );
+    }
   }
 
-  Future<List<AppLog>> getAllLogs() async {
-    return _handleDatabaseOperation(() async {
-      final db = await database;
-      final maps = await db.query('logs', orderBy: 'timestamp DESC');
-      try {
-        return maps.map((map) => AppLog.fromJson(map)).toList();
-      } catch (e, stack) {
-        _logger.error(
-          'Error parsing logs: $e',
-          category: LoggingService.categoryGeneral,
-          stackTrace: stack.toString(),
-        );
-        // Return an empty list rather than crashing on parse errors
-        return [];
-      }
-    }, operationName: "get all logs");
-  }
-
-  Future<List<AppLog>> getLogsByCategory(String category) async {
+  Future<List<AppLog>> getAllLogs({int? limit}) async {
     return _handleDatabaseOperation(() async {
       final db = await database;
       final maps = await db.query(
         'logs',
-        where: 'category = ?',
-        whereArgs: [category],
         orderBy: 'timestamp DESC',
+        limit: limit,
       );
-      try {
-        return maps.map((map) => AppLog.fromJson(map)).toList();
-      } catch (e, stack) {
-        _logger.error(
-          'Error parsing logs by category: $e',
-          category: LoggingService.categoryGeneral,
-          stackTrace: stack.toString(),
-        );
-        return [];
+
+      final logs = <AppLog>[];
+      for (final map in maps) {
+        try {
+          final log = AppLog.fromJson(map);
+          logs.add(log);
+        } catch (e, stack) {
+          _logError(
+            'Error parsing log: $e',
+            stackTrace: stack.toString(),
+          );
+          // Skip invalid log rather than crashing
+        }
       }
-    }, operationName: "get logs by category");
+      return logs;
+    }, operationName: "get all logs");
   }
 
-  Future<List<AppLog>> getLogsByLevel(LogLevel level) async {
+  Future<List<AppLog>> getLogsByLevel(LogLevel level, {int? limit}) async {
     return _handleDatabaseOperation(() async {
       final db = await database;
       final maps = await db.query(
@@ -273,18 +263,52 @@ class DatabaseService {
         where: 'level = ?',
         whereArgs: [level.index],
         orderBy: 'timestamp DESC',
+        limit: limit,
       );
-      try {
-        return maps.map((map) => AppLog.fromJson(map)).toList();
-      } catch (e, stack) {
-        _logger.error(
-          'Error parsing logs by level: $e',
-          category: LoggingService.categoryGeneral,
-          stackTrace: stack.toString(),
-        );
-        return [];
+
+      final logs = <AppLog>[];
+      for (final map in maps) {
+        try {
+          final log = AppLog.fromJson(map);
+          logs.add(log);
+        } catch (e, stack) {
+          _logError(
+            'Error parsing log by level: $e',
+            stackTrace: stack.toString(),
+          );
+          // Skip invalid log rather than crashing
+        }
       }
+      return logs;
     }, operationName: "get logs by level");
+  }
+
+  Future<List<AppLog>> getLogsByCategory(String category, {int? limit}) async {
+    return _handleDatabaseOperation(() async {
+      final db = await database;
+      final maps = await db.query(
+        'logs',
+        where: 'category = ?',
+        whereArgs: [category],
+        orderBy: 'timestamp DESC',
+        limit: limit,
+      );
+
+      final logs = <AppLog>[];
+      for (final map in maps) {
+        try {
+          final log = AppLog.fromJson(map);
+          logs.add(log);
+        } catch (e, stack) {
+          _logError(
+            'Error parsing log by category: $e',
+            stackTrace: stack.toString(),
+          );
+          // Skip invalid log rather than crashing
+        }
+      }
+      return logs;
+    }, operationName: "get logs by category");
   }
 
   Future<void> clearLogs() async {
@@ -294,37 +318,37 @@ class DatabaseService {
     }, operationName: "clear logs");
   }
 
-  Future<void> clearLogsOlderThan(DateTime date) async {
+  Future<void> deleteOldLogs({int daysBefore = 30}) async {
     return _handleDatabaseOperation(() async {
       final db = await database;
-      await db.delete(
-        'logs',
-        where: 'timestamp < ?',
-        whereArgs: [date.millisecondsSinceEpoch],
+      final cutoffTime = DateTime.now()
+          .subtract(Duration(days: daysBefore))
+          .millisecondsSinceEpoch;
+      await db.delete('logs', where: 'timestamp < ?', whereArgs: [cutoffTime]);
+    }, operationName: "delete old logs");
+  }
+
+  // Generic error handler for database operations
+  Future<T> _handleDatabaseOperation<T>(
+    Future<T> Function() operation, {
+    required String operationName,
+  }) async {
+    try {
+      return await operation();
+    } catch (e, stack) {
+      _logError(
+        'Database operation failed: $operationName - $e',
+        stackTrace: stack.toString(),
       );
-    }, operationName: "clear old logs");
+      rethrow;
+    }
   }
 
   Future<void> close() async {
-    return _handleDatabaseOperation(() async {
-      final db = await database;
+    final db = _database;
+    if (db != null) {
       await db.close();
-    }, operationName: "close database");
-  }
-
-  // Helper method for error handling in database operations
-  Future<T> _handleDatabaseOperation<T>(Future<T> Function() operation,
-      {String operationName = "database operation"}) async {
-    try {
-      return await operation();
-    } catch (e, stackTrace) {
-      // Log the error using the logging service
-      _logger.error(
-        'Database error during $operationName: $e',
-        category: LoggingService.categoryGeneral,
-        stackTrace: stackTrace.toString(),
-      );
-      rethrow; // Rethrow to allow proper handling by callers
+      _database = null;
     }
   }
 }

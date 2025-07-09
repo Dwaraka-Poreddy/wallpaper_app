@@ -122,8 +122,7 @@ class LoggingService {
   }
 
   Future<void> clearOldLogs({int daysToKeep = 30}) async {
-    final cutoffDate = DateTime.now().subtract(Duration(days: daysToKeep));
-    await _databaseService.clearLogsOlderThan(cutoffDate);
+    await _databaseService.deleteOldLogs(daysBefore: daysToKeep);
     await info('Old logs cleared (older than $daysToKeep days)',
         category: 'LoggingService');
   }

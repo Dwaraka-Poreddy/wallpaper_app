@@ -367,21 +367,53 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
     try {
       emit(const WallpaperOperationInProgress(operation: 'Setting wallpaper'));
 
-      final success = await _wallpaperService.setWallpaperById(
+      final wallpaperSet = await _wallpaperService.setWallpaperById(
         event.wallpaperId,
         isLockScreen: event.isLockScreen,
       );
 
-      if (success) {
+      if (wallpaperSet != null) {
+        // Keep current wallpapers visible and update lastUsed locally
         final currentState = state;
         if (currentState is WallpaperLoaded) {
+          // Update the wallpaper's lastUsed timestamp locally
+          final updatedWallpapers = currentState.wallpapers.map((w) {
+            if (w.id == event.wallpaperId) {
+              return w.copyWith(lastUsed: DateTime.now());
+            }
+            return w;
+          }).toList();
+
+          final updatedPublicWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.public)
+              .toList();
+          final updatedPrivateWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.private)
+              .toList();
+
           emit(WallpaperOperationSuccess(
             message: 'Wallpaper set successfully',
-            wallpapers: currentState.wallpapers,
-            publicWallpapers: currentState.publicWallpapers,
-            privateWallpapers: currentState.privateWallpapers,
+            wallpapers: updatedWallpapers,
+            publicWallpapers: updatedPublicWallpapers,
+            privateWallpapers: updatedPrivateWallpapers,
           ));
+
+          // No need to refresh wallpapers anymore - we updated locally!
+        } else {
+          // If we don't have a loaded state, just emit success and load
+          emit(const WallpaperOperationSuccess(
+            message: 'Wallpaper set successfully',
+            wallpapers: [],
+            publicWallpapers: [],
+            privateWallpapers: [],
+          ));
+          add(const LoadWallpapers());
         }
+
+        await _logger.info(
+          'Wallpaper set successfully',
+          category: LoggingService.categoryWallpaper,
+        );
       } else {
         emit(const WallpaperError(message: 'Failed to set wallpaper'));
       }
@@ -404,31 +436,44 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
       emit(const WallpaperOperationInProgress(
           operation: 'Setting wallpaper for both screens'));
 
-      final wallpapers = await _databaseService.getAllWallpapers();
-      final wallpaper =
-          wallpapers.where((w) => w.id == event.wallpaperId).firstOrNull;
+      final wallpaperSet =
+          await _wallpaperService.setBothWallpapersById(event.wallpaperId);
 
-      if (wallpaper != null) {
-        final success =
-            await _wallpaperService.setBothWallpapers(wallpaper.path);
+      if (wallpaperSet != null) {
+        // Keep current wallpapers visible and update lastUsed locally
+        final currentState = state;
+        if (currentState is WallpaperLoaded) {
+          // Update the wallpaper's lastUsed timestamp locally
+          final updatedWallpapers = currentState.wallpapers.map((w) {
+            if (w.id == event.wallpaperId) {
+              return w.copyWith(lastUsed: DateTime.now());
+            }
+            return w;
+          }).toList();
 
-        if (success) {
-          await _databaseService.updateWallpaperLastUsed(wallpaper.id);
+          final updatedPublicWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.public)
+              .toList();
+          final updatedPrivateWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.private)
+              .toList();
 
-          final currentState = state;
-          if (currentState is WallpaperLoaded) {
-            emit(WallpaperOperationSuccess(
-              message: 'Wallpaper set for both screens successfully',
-              wallpapers: currentState.wallpapers,
-              publicWallpapers: currentState.publicWallpapers,
-              privateWallpapers: currentState.privateWallpapers,
-            ));
-          }
+          emit(WallpaperOperationSuccess(
+            message: 'Wallpaper set for both screens successfully',
+            wallpapers: updatedWallpapers,
+            publicWallpapers: updatedPublicWallpapers,
+            privateWallpapers: updatedPrivateWallpapers,
+          ));
         } else {
-          emit(const WallpaperError(message: 'Failed to set wallpaper'));
+          add(const LoadWallpapers());
         }
+
+        await _logger.info(
+          'Wallpaper set for both screens successfully',
+          category: LoggingService.categoryWallpaper,
+        );
       } else {
-        emit(const WallpaperError(message: 'Wallpaper not found'));
+        emit(const WallpaperError(message: 'Failed to set wallpaper'));
       }
     } catch (e) {
       await _logger.error(
@@ -449,21 +494,43 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
       emit(const WallpaperOperationInProgress(
           operation: 'Setting random wallpaper'));
 
-      final success = await _wallpaperService.setRandomWallpaper(
+      final wallpaperSet = await _wallpaperService.setRandomWallpaper(
         event.type,
         isLockScreen: event.isLockScreen,
       );
-
-      if (success) {
+      if (wallpaperSet != null) {
+        // Keep current wallpapers visible and update lastUsed locally
         final currentState = state;
         if (currentState is WallpaperLoaded) {
+          // Update the wallpaper's lastUsed timestamp locally
+          final updatedWallpapers = currentState.wallpapers.map((w) {
+            if (w.id == wallpaperSet.id) {
+              return w.copyWith(lastUsed: DateTime.now());
+            }
+            return w;
+          }).toList();
+
+          final updatedPublicWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.public)
+              .toList();
+          final updatedPrivateWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.private)
+              .toList();
+
           emit(WallpaperOperationSuccess(
             message: 'Random wallpaper set successfully',
-            wallpapers: currentState.wallpapers,
-            publicWallpapers: currentState.publicWallpapers,
-            privateWallpapers: currentState.privateWallpapers,
+            wallpapers: updatedWallpapers,
+            publicWallpapers: updatedPublicWallpapers,
+            privateWallpapers: updatedPrivateWallpapers,
           ));
+        } else {
+          add(const LoadWallpapers());
         }
+
+        await _logger.info(
+          'Random wallpaper set successfully',
+          category: LoggingService.categoryWallpaper,
+        );
       } else {
         emit(const WallpaperError(
             message: 'No wallpapers available for random selection'));
@@ -487,19 +554,41 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
       emit(const WallpaperOperationInProgress(
           operation: 'Setting random wallpaper for both screens'));
 
-      final success =
+      final wallpaperSet =
           await _wallpaperService.setRandomBothWallpapers(event.type);
-
-      if (success) {
+      if (wallpaperSet != null) {
+        // Keep current wallpapers visible and update lastUsed locally
         final currentState = state;
         if (currentState is WallpaperLoaded) {
+          // Update the wallpaper's lastUsed timestamp locally
+          final updatedWallpapers = currentState.wallpapers.map((w) {
+            if (w.id == wallpaperSet.id) {
+              return w.copyWith(lastUsed: DateTime.now());
+            }
+            return w;
+          }).toList();
+
+          final updatedPublicWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.public)
+              .toList();
+          final updatedPrivateWallpapers = updatedWallpapers
+              .where((w) => w.type == WallpaperType.private)
+              .toList();
+
           emit(WallpaperOperationSuccess(
             message: 'Random wallpaper set for both screens successfully',
-            wallpapers: currentState.wallpapers,
-            publicWallpapers: currentState.publicWallpapers,
-            privateWallpapers: currentState.privateWallpapers,
+            wallpapers: updatedWallpapers,
+            publicWallpapers: updatedPublicWallpapers,
+            privateWallpapers: updatedPrivateWallpapers,
           ));
+        } else {
+          add(const LoadWallpapers());
         }
+
+        await _logger.info(
+          'Random wallpaper set for both screens successfully',
+          category: LoggingService.categoryWallpaper,
+        );
       } else {
         emit(const WallpaperError(
             message: 'No wallpapers available for random selection'));

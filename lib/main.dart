@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,26 +14,63 @@ import 'ui/screens/home_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await _initializeApp();
-
+  // Start the app with a splash screen while services initialize
   runApp(const WallpaperApp());
 }
 
 Future<void> _initializeApp() async {
-  // Initialize database service first
-  final databaseService = DatabaseService();
-  await databaseService.database; // This triggers initialization
+  try {
+    // Initialize database service with timeout to prevent hanging
+    final databaseService = DatabaseService();
+    await databaseService.database.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {
+        LoggingService().warning(
+          'Database initialization timed out',
+          category: LoggingService.categoryGeneral,
+        );
+        throw TimeoutException('Database initialization took too long');
+      },
+    );
 
-  // Initialize other services
-  final backgroundService = BackgroundService();
-  await backgroundService.initialize();
+    // Initialize logging before anything else
+    final logger = LoggingService();
+    await logger.info('App started', category: LoggingService.categoryGeneral);
 
-  final logger = LoggingService();
-  await logger.info('App started', category: LoggingService.categoryGeneral);
+    // Initialize background service with timeout
+    final backgroundService = BackgroundService();
+    await backgroundService.initialize().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {
+        logger.warning(
+          'Background service initialization timed out',
+          category: LoggingService.categoryGeneral,
+        );
+        return;
+      },
+    );
 
-  // Request permissions
-  final permissionService = PermissionService();
-  await permissionService.requestAllPermissions();
+    // Request permissions - don't wait too long
+    final permissionService = PermissionService();
+    permissionService.requestStoragePermission().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {
+        logger.info(
+          'Permission request will continue in background',
+          category: LoggingService.categoryGeneral,
+        );
+        return false;
+      },
+    );
+  } catch (e) {
+    // Log error but don't crash the app
+    final logger = LoggingService();
+    await logger.error(
+      'Error during app initialization: $e',
+      category: LoggingService.categoryGeneral,
+      stackTrace: e.toString(),
+    );
+  }
 }
 
 class WallpaperApp extends StatelessWidget {
@@ -66,7 +104,37 @@ class WallpaperApp extends StatelessWidget {
           textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
         ),
         themeMode: ThemeMode.system,
-        home: const HomeScreen(),
+        home: FutureBuilder(
+          // We need to make sure app initialization completes before showing the home screen
+          future: _initializeApp(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.done) {
+              // Once initialization is complete, go to home screen
+              // HomeScreen will load wallpapers in its initState
+              return const HomeScreen();
+            } else {
+              // Show loading indicator while initializing
+              return Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.wallpaper,
+                        size: 60,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(height: 24),
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 16),
+                      const Text('Loading app...'),
+                    ],
+                  ),
+                ),
+              );
+            }
+          },
+        ),
       ),
     );
   }

@@ -1,12 +1,12 @@
-import 'package:workmanager/workmanager.dart';
-import '../models/wallpaper.dart';
+import 'wallpaper_rotation_service.dart';
 import 'settings_service.dart';
-import 'wallpaper_service.dart';
 import 'logging_service.dart';
 
 class BackgroundService {
   static final BackgroundService _instance = BackgroundService._internal();
-  static const String _taskName = 'wallpaper_auto_refresh';
+
+  final WallpaperRotationService _rotationService = WallpaperRotationService();
+  final LoggingService _logger = LoggingService();
 
   factory BackgroundService() => _instance;
 
@@ -14,19 +14,14 @@ class BackgroundService {
 
   Future<void> initialize() async {
     try {
-      await Workmanager().initialize(
-        callbackDispatcher,
-        isInDebugMode: false,
-      );
+      await _rotationService.initialize();
 
-      final logger = LoggingService();
-      await logger.info(
+      await _logger.info(
         'Background service initialized',
         category: LoggingService.categoryBackground,
       );
     } catch (e) {
-      final logger = LoggingService();
-      await logger.error(
+      await _logger.error(
         'Error initializing background service: $e',
         category: LoggingService.categoryBackground,
         stackTrace: e.toString(),
@@ -44,25 +39,18 @@ class BackgroundService {
         return;
       }
 
-      await Workmanager().registerPeriodicTask(
-        _taskName,
-        _taskName,
-        frequency: Duration(minutes: settings.refreshIntervalMinutes),
-        constraints: Constraints(
-          networkType: settings.downloadOnWifiOnly
-              ? NetworkType.unmetered
-              : NetworkType.connected,
-        ),
-      );
+      await _rotationService.updateSettings(settings);
 
-      final logger = LoggingService();
-      await logger.info(
-        'Wallpaper refresh scheduled every ${settings.refreshIntervalMinutes} minutes',
+      await _logger.info(
+        'Wallpaper refresh scheduled',
         category: LoggingService.categoryBackground,
+        metadata: {
+          'enabled': settings.autoRefreshEnabled,
+          'interval_seconds': settings.refreshIntervalSeconds,
+        },
       );
     } catch (e) {
-      final logger = LoggingService();
-      await logger.error(
+      await _logger.error(
         'Error scheduling wallpaper refresh: $e',
         category: LoggingService.categoryBackground,
         stackTrace: e.toString(),
@@ -72,16 +60,14 @@ class BackgroundService {
 
   Future<void> cancelWallpaperRefresh() async {
     try {
-      await Workmanager().cancelByUniqueName(_taskName);
+      await _rotationService.stopRotation();
 
-      final logger = LoggingService();
-      await logger.info(
+      await _logger.info(
         'Wallpaper refresh cancelled',
         category: LoggingService.categoryBackground,
       );
     } catch (e) {
-      final logger = LoggingService();
-      await logger.error(
+      await _logger.error(
         'Error cancelling wallpaper refresh: $e',
         category: LoggingService.categoryBackground,
         stackTrace: e.toString(),
@@ -89,91 +75,48 @@ class BackgroundService {
     }
   }
 
-  Future<void> updateSchedule() async {
-    await cancelWallpaperRefresh();
-    await scheduleWallpaperRefresh();
-  }
-}
-
-@pragma('vm:entry-point')
-void callbackDispatcher() {
-  Workmanager().executeTask((task, inputData) async {
+  /// Trigger an immediate wallpaper rotation
+  Future<void> rotateWallpaperNow() async {
     try {
-      final logger = LoggingService();
-      await logger.info(
-        'Background task started: $task',
+      await _rotationService.rotateNow();
+
+      await _logger.info(
+        'Manual wallpaper rotation triggered',
         category: LoggingService.categoryBackground,
       );
-
-      if (task == BackgroundService._taskName) {
-        await _performWallpaperRefresh();
-      }
-
-      await logger.info(
-        'Background task completed: $task',
-        category: LoggingService.categoryBackground,
-      );
-
-      return Future.value(true);
     } catch (e) {
-      final logger = LoggingService();
-      await logger.error(
-        'Background task failed: $task - $e',
+      await _logger.error(
+        'Error during manual wallpaper rotation: $e',
         category: LoggingService.categoryBackground,
         stackTrace: e.toString(),
       );
-      return Future.value(false);
     }
-  });
-}
+  }
 
-Future<void> _performWallpaperRefresh() async {
-  try {
-    final settingsService = SettingsService();
-    final wallpaperService = WallpaperService();
-    final logger = LoggingService();
+  /// Check if wallpaper rotation is currently active
+  bool get isRotationActive => _rotationService.isRotationActive;
 
-    final settings = await settingsService.getSettings();
+  /// Get current rotation interval in minutes
+  int get currentIntervalMinutes => _rotationService.currentIntervalMinutes;
 
-    if (!settings.autoRefreshEnabled) {
-      await logger.info(
-        'Auto refresh is disabled, skipping wallpaper update',
+  /// Get time until next rotation (if active)
+  Duration? get timeUntilNextRotation => _rotationService.timeUntilNextRotation;
+
+  /// Dispose of the service and clean up resources
+  Future<void> dispose() async {
+    try {
+      await _rotationService.dispose();
+
+      await _logger.info(
+        'Background service disposed',
         category: LoggingService.categoryBackground,
       );
-      return;
-    }
-
-    // Determine which collection to use based on private mode
-    final wallpaperType = settings.privateModeEnabled
-        ? WallpaperType.private
-        : WallpaperType.public;
-
-    await logger.info(
-      'Setting random wallpaper from ${wallpaperType.name} collection',
-      category: LoggingService.categoryBackground,
-    );
-
-    // Set random wallpaper for both home and lock screen
-    final wallpaperSet =
-        await wallpaperService.setRandomBothWallpapers(wallpaperType);
-
-    if (wallpaperSet != null) {
-      await logger.info(
-        'Wallpaper refreshed successfully: ${wallpaperSet.name}',
+    } catch (e) {
+      await _logger.error(
+        'Error disposing background service: $e',
         category: LoggingService.categoryBackground,
-      );
-    } else {
-      await logger.warning(
-        'Failed to refresh wallpaper',
-        category: LoggingService.categoryBackground,
+        stackTrace: e.toString(),
       );
     }
-  } catch (e) {
-    final logger = LoggingService();
-    await logger.error(
-      'Error in wallpaper refresh: $e',
-      category: LoggingService.categoryBackground,
-      stackTrace: e.toString(),
-    );
   }
 }

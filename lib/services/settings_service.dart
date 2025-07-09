@@ -56,17 +56,17 @@ class SettingsService {
     }
   }
 
-  Future<void> updateAutoRefresh(bool enabled, int intervalMinutes) async {
+  Future<void> updateAutoRefresh(bool enabled, int intervalSeconds) async {
     try {
       final currentSettings = await getSettings();
       final updatedSettings = currentSettings.copyWith(
         autoRefreshEnabled: enabled,
-        refreshIntervalMinutes: intervalMinutes,
+        refreshIntervalSeconds: intervalSeconds,
       );
       await saveSettings(updatedSettings);
 
       await _logger.info(
-        'Auto refresh updated: enabled=$enabled, interval=${intervalMinutes}min',
+        'Auto refresh updated: enabled=$enabled, interval=${intervalSeconds}sec',
         category: LoggingService.categoryGeneral,
       );
     } catch (e) {
@@ -204,6 +204,28 @@ class SettingsService {
     } catch (e) {
       await _logger.error(
         'Error updating notifications: $e',
+        category: LoggingService.categoryGeneral,
+        stackTrace: e.toString(),
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> updateWallpaperRotationType(WallpaperRotationType type) async {
+    try {
+      final currentSettings = await getSettings();
+      final updatedSettings = currentSettings.copyWith(
+        wallpaperRotationType: type,
+      );
+      await saveSettings(updatedSettings);
+
+      await _logger.info(
+        'Wallpaper rotation type updated: ${type.name}',
+        category: LoggingService.categoryGeneral,
+      );
+    } catch (e) {
+      await _logger.error(
+        'Error updating wallpaper rotation type: $e',
         category: LoggingService.categoryGeneral,
         stackTrace: e.toString(),
       );

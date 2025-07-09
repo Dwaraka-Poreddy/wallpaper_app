@@ -669,9 +669,17 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
             .where((w) => w.type == WallpaperType.private)
             .toList();
 
-        // Show success message
+        // Show success message first
         emit(WallpaperOperationSuccess(
           message: 'Wallpaper moved to ${event.type.name} collection',
+          wallpapers: updatedWallpapers,
+          publicWallpapers: publicWallpapers,
+          privateWallpapers: privateWallpapers,
+        ));
+
+        // Then emit loaded state to keep the UI in sync
+        await Future.delayed(const Duration(milliseconds: 500));
+        emit(WallpaperLoaded(
           wallpapers: updatedWallpapers,
           publicWallpapers: publicWallpapers,
           privateWallpapers: privateWallpapers,

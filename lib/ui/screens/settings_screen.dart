@@ -4,6 +4,7 @@ import '../../bloc/settings/settings_bloc.dart';
 import '../../bloc/settings/settings_event.dart';
 import '../../bloc/settings/settings_state.dart';
 import '../../models/app_settings.dart';
+import '../../services/background_service.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -127,7 +128,7 @@ class SettingsScreen extends StatelessWidget {
                 context.read<SettingsBloc>().add(
                       UpdateAutoRefresh(
                         enabled: value,
-                        intervalMinutes: settings.refreshIntervalMinutes,
+                        intervalSeconds: settings.refreshIntervalSeconds,
                       ),
                     );
               },
@@ -136,28 +137,77 @@ class SettingsScreen extends StatelessWidget {
               const Divider(),
               ListTile(
                 title: const Text('Refresh Interval'),
-                subtitle: Text('${settings.refreshIntervalMinutes} minutes'),
+                subtitle: Text(settings.intervalDisplayText),
                 trailing: DropdownButton<int>(
-                  value: settings.refreshIntervalMinutes,
+                  value: settings.refreshIntervalSeconds,
                   items: const [
-                    DropdownMenuItem(value: 15, child: Text('15 min')),
-                    DropdownMenuItem(value: 30, child: Text('30 min')),
-                    DropdownMenuItem(value: 60, child: Text('1 hour')),
-                    DropdownMenuItem(value: 120, child: Text('2 hours')),
-                    DropdownMenuItem(value: 360, child: Text('6 hours')),
-                    DropdownMenuItem(value: 720, child: Text('12 hours')),
-                    DropdownMenuItem(value: 1440, child: Text('24 hours')),
+                    DropdownMenuItem(value: 30, child: Text('30 sec')),
+                    DropdownMenuItem(value: 60, child: Text('1 min')),
+                    DropdownMenuItem(value: 300, child: Text('5 min')),
+                    DropdownMenuItem(value: 900, child: Text('15 min')),
+                    DropdownMenuItem(value: 1800, child: Text('30 min')),
+                    DropdownMenuItem(value: 3600, child: Text('1 hour')),
+                    DropdownMenuItem(value: 7200, child: Text('2 hours')),
+                    DropdownMenuItem(value: 21600, child: Text('6 hours')),
+                    DropdownMenuItem(value: 43200, child: Text('12 hours')),
+                    DropdownMenuItem(value: 86400, child: Text('24 hours')),
                   ],
                   onChanged: (value) {
                     if (value != null) {
                       context.read<SettingsBloc>().add(
                             UpdateAutoRefresh(
                               enabled: settings.autoRefreshEnabled,
-                              intervalMinutes: value,
+                              intervalSeconds: value,
                             ),
                           );
                     }
                   },
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                title: const Text('Wallpaper Type'),
+                subtitle: Text(_getWallpaperTypeDisplayText(
+                    settings.wallpaperRotationType)),
+                trailing: DropdownButton<WallpaperRotationType>(
+                  value: settings.wallpaperRotationType,
+                  items: const [
+                    DropdownMenuItem(
+                      value: WallpaperRotationType.publicOnly,
+                      child: Text('Public Only'),
+                    ),
+                    DropdownMenuItem(
+                      value: WallpaperRotationType.privateOnly,
+                      child: Text('Private Only'),
+                    ),
+                    DropdownMenuItem(
+                      value: WallpaperRotationType.mixed,
+                      child: Text('Mixed'),
+                    ),
+                  ],
+                  onChanged: settings.privateModeEnabled
+                      ? (value) {
+                          if (value != null) {
+                            context
+                                .read<SettingsBloc>()
+                                .add(UpdateWallpaperRotationType(value));
+                          }
+                        }
+                      : null,
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                title: const Text('Rotate Wallpaper Now'),
+                subtitle: const Text('Manually trigger wallpaper rotation'),
+                trailing: ElevatedButton.icon(
+                  onPressed: () => _rotateWallpaperNow(context),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Rotate'),
+                  style: ElevatedButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  ),
                 ),
               ),
             ],
@@ -317,6 +367,64 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  void _rotateWallpaperNow(BuildContext context) async {
+    try {
+      // Show loading dialog
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const AlertDialog(
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Text('Rotating wallpaper...'),
+            ],
+          ),
+        ),
+      );
+
+      // Trigger rotation
+      final backgroundService = BackgroundService();
+      await backgroundService.rotateWallpaperNow();
+
+      // Close loading dialog
+      if (context.mounted) {
+        Navigator.of(context).pop();
+
+        // Show success message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Wallpaper rotated successfully!'),
+            backgroundColor: Theme.of(context).colorScheme.primary,
+            action: SnackBarAction(
+              label: 'OK',
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      // Close loading dialog if still open
+      if (context.mounted) {
+        Navigator.of(context).pop();
+
+        // Show error message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to rotate wallpaper: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            action: SnackBarAction(
+              label: 'OK',
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   void _showResetDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -340,5 +448,16 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _getWallpaperTypeDisplayText(WallpaperRotationType type) {
+    switch (type) {
+      case WallpaperRotationType.publicOnly:
+        return 'Rotate only public wallpapers';
+      case WallpaperRotationType.privateOnly:
+        return 'Rotate only private wallpapers';
+      case WallpaperRotationType.mixed:
+        return 'Rotate both public and private wallpapers';
+    }
   }
 }

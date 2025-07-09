@@ -181,6 +181,13 @@ class _WallpapersScreenState extends State<WallpapersScreen>
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              context.read<WallpaperBloc>().add(const LoadWallpapers());
+            },
+            tooltip: 'Refresh',
+          ),
+          IconButton(
             icon: const Icon(Icons.add),
             onPressed: () => _showAddWallpaperDialog(context),
             tooltip: 'Add Wallpaper',
@@ -246,15 +253,29 @@ class _WallpapersScreenState extends State<WallpapersScreen>
             );
           }
 
-          if (state is WallpaperLoaded) {
+          if (state is WallpaperLoaded || state is WallpaperOperationSuccess) {
+            // Extract wallpaper lists from either state type
+            List<Wallpaper> publicWallpapers;
+            List<Wallpaper> privateWallpapers;
+
+            if (state is WallpaperLoaded) {
+              publicWallpapers = state.publicWallpapers;
+              privateWallpapers = state.privateWallpapers;
+            } else {
+              // state is WallpaperOperationSuccess
+              final successState = state as WallpaperOperationSuccess;
+              publicWallpapers = successState.publicWallpapers;
+              privateWallpapers = successState.privateWallpapers;
+            }
+
             return TabBarView(
               controller: _tabController,
               children: [
                 WallpaperGrid(
-                  wallpapers: state.publicWallpapers,
+                  wallpapers: publicWallpapers,
                   type: WallpaperType.public,
                 ),
-                _buildPrivateTab(state.privateWallpapers),
+                _buildPrivateTab(privateWallpapers),
               ],
             );
           }

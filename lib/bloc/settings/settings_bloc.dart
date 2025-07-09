@@ -20,6 +20,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         super(SettingsInitial()) {
     on<LoadSettings>(_onLoadSettings);
     on<UpdateAutoRefresh>(_onUpdateAutoRefresh);
+    on<UpdateWallpaperRotationType>(_onUpdateWallpaperRotationType);
     on<UpdatePrivateMode>(_onUpdatePrivateMode);
     on<UpdateBiometricAuth>(_onUpdateBiometricAuth);
     on<UpdateWifiOnlyDownload>(_onUpdateWifiOnlyDownload);
@@ -59,7 +60,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   ) async {
     try {
       await _settingsService.updateAutoRefresh(
-          event.enabled, event.intervalMinutes);
+          event.enabled, event.intervalSeconds);
 
       // Update background service
       if (event.enabled) {
@@ -75,7 +76,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       ));
 
       await _logger.info(
-        'Auto refresh updated: enabled=${event.enabled}, interval=${event.intervalMinutes}min',
+        'Auto refresh updated: enabled=${event.enabled}, interval=${event.intervalSeconds}sec',
         category: LoggingService.categoryGeneral,
       );
     } catch (e) {
@@ -86,6 +87,39 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       );
       emit(SettingsError(
           message: 'Failed to update auto refresh', details: e.toString()));
+    }
+  }
+
+  Future<void> _onUpdateWallpaperRotationType(
+    UpdateWallpaperRotationType event,
+    Emitter<SettingsState> emit,
+  ) async {
+    try {
+      await _settingsService.updateWallpaperRotationType(event.type);
+
+      // Update background service with new settings
+      final settings = await _settingsService.getSettings();
+      if (settings.autoRefreshEnabled) {
+        await _backgroundService.scheduleWallpaperRefresh();
+      }
+
+      emit(SettingsUpdateSuccess(
+        settings: settings,
+        message: 'Wallpaper rotation type updated',
+      ));
+
+      await _logger.info(
+        'Wallpaper rotation type updated: ${event.type.name}',
+        category: LoggingService.categoryGeneral,
+      );
+    } catch (e) {
+      await _logger.error(
+        'Error updating wallpaper rotation type: $e',
+        category: LoggingService.categoryGeneral,
+        stackTrace: e.toString(),
+      );
+      emit(SettingsError(
+          message: 'Failed to update rotation setting', details: e.toString()));
     }
   }
 

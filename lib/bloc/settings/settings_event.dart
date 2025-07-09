@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../models/app_settings.dart';
 
 abstract class SettingsEvent extends Equatable {
   const SettingsEvent();
@@ -11,15 +12,15 @@ class LoadSettings extends SettingsEvent {}
 
 class UpdateAutoRefresh extends SettingsEvent {
   final bool enabled;
-  final int intervalMinutes;
+  final int intervalSeconds;
 
   const UpdateAutoRefresh({
     required this.enabled,
-    required this.intervalMinutes,
+    required this.intervalSeconds,
   });
 
   @override
-  List<Object?> get props => [enabled, intervalMinutes];
+  List<Object?> get props => [enabled, intervalSeconds];
 }
 
 class UpdatePrivateMode extends SettingsEvent {
@@ -77,3 +78,12 @@ class UpdateNotifications extends SettingsEvent {
 }
 
 class ResetSettings extends SettingsEvent {}
+
+class UpdateWallpaperRotationType extends SettingsEvent {
+  final WallpaperRotationType type;
+
+  const UpdateWallpaperRotationType(this.type);
+
+  @override
+  List<Object?> get props => [type];
+}

@@ -6,6 +6,7 @@ import 'services/database_service.dart';
 import 'services/background_service.dart';
 import 'services/permission_service.dart';
 import 'services/logging_service.dart';
+import 'services/persistent_logging_service.dart';
 import 'bloc/wallpaper/wallpaper_bloc.dart';
 import 'bloc/settings/settings_bloc.dart';
 import 'bloc/logs/logs_bloc.dart';
@@ -20,6 +21,11 @@ void main() async {
 
 Future<void> _initializeApp() async {
   try {
+    // Initialize persistent logging first
+    final persistentLogger = PersistentLoggingService();
+    await persistentLogger.initialize();
+    await persistentLogger.info('App started', category: 'AppInit');
+
     // Initialize database service with timeout to prevent hanging
     final databaseService = DatabaseService();
     await databaseService.database.timeout(
@@ -29,11 +35,15 @@ Future<void> _initializeApp() async {
           'Database initialization timed out',
           category: LoggingService.categoryGeneral,
         );
+        persistentLogger.error(
+          'Database initialization timed out',
+          category: 'Database',
+        );
         throw TimeoutException('Database initialization took too long');
       },
     );
 
-    // Initialize logging before anything else
+    // Initialize regular logging
     final logger = LoggingService();
     await logger.info('App started', category: LoggingService.categoryGeneral);
 

@@ -5,6 +5,7 @@ import '../../bloc/logs/logs_bloc.dart';
 import '../../bloc/logs/logs_event.dart';
 import '../../bloc/logs/logs_state.dart';
 import '../../models/app_log.dart';
+import '../../services/persistent_logging_service.dart';
 
 class LogsScreen extends StatefulWidget {
   const LogsScreen({super.key});
@@ -69,6 +70,12 @@ class _LogsScreenState extends State<LogsScreen> {
             ],
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showBackgroundTaskLogs,
+        icon: const Icon(Icons.schedule),
+        label: const Text('Background Tasks'),
+        tooltip: 'View Background Task Logs',
       ),
       body: Column(
         children: [
@@ -698,5 +705,175 @@ class _LogsScreenState extends State<LogsScreen> {
         ],
       ),
     );
+  }
+
+  void _showBackgroundTaskLogs() async {
+    final persistentLogger = PersistentLoggingService();
+
+    try {
+      // Get background task logs and stats
+      final backgroundLogs =
+          await persistentLogger.getBackgroundTaskLogs(lines: 100);
+      final stats = await persistentLogger.getBackgroundTaskStats();
+
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.schedule),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Background Task Logs',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 500,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Statistics
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color:
+                        Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Statistics',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Total Attempts: ${stats['total_attempts'] ?? 0}'),
+                      Text('Successful: ${stats['successful_attempts'] ?? 0}'),
+                      Text('Failed: ${stats['failed_attempts'] ?? 0}'),
+                      Text('Success Rate: ${stats['success_rate'] ?? '0.0'}%'),
+                      if (stats['last_attempt'] != null)
+                        Text('Last Attempt: ${stats['last_attempt']}'),
+                      if (stats['last_success'] != null)
+                        Text('Last Success: ${stats['last_success']}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Important Notice
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Android Limitations',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '• Short intervals (< 15min) only work when app is active\n'
+                        '• Background tasks have 15-minute minimum when app is killed\n'
+                        '• Battery optimization may prevent background execution',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Logs
+                Container(
+                  height: 200,
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .outline
+                          .withOpacity(0.3),
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(12),
+                    child: SelectableText(
+                      backgroundLogs.isEmpty
+                          ? 'No background task logs available'
+                          : backgroundLogs,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await persistentLogger.clearLogs();
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Background logs cleared')),
+                );
+              },
+              child: const Text('Clear Logs'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error loading background logs: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 }

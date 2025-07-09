@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:io';
 import '../../bloc/wallpaper/wallpaper_bloc.dart';
 import '../../bloc/wallpaper/wallpaper_event.dart';
+import '../../bloc/wallpaper/wallpaper_state.dart';
 import '../../models/wallpaper.dart';
+import '../screens/wallpaper_gallery_screen.dart';
 
 class WallpaperGrid extends StatelessWidget {
   final List<Wallpaper> wallpapers;
@@ -55,7 +57,10 @@ class WallpaperGrid extends StatelessWidget {
       itemCount: wallpapers.length,
       itemBuilder: (context, index) {
         final wallpaper = wallpapers[index];
-        return WallpaperTile(wallpaper: wallpaper);
+        return WallpaperTile(
+          wallpaper: wallpaper,
+          wallpaperType: type,
+        );
       },
     );
   }
@@ -63,10 +68,12 @@ class WallpaperGrid extends StatelessWidget {
 
 class WallpaperTile extends StatelessWidget {
   final Wallpaper wallpaper;
+  final WallpaperType wallpaperType;
 
   const WallpaperTile({
     super.key,
     required this.wallpaper,
+    required this.wallpaperType,
   });
 
   @override
@@ -77,6 +84,7 @@ class WallpaperTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _showWallpaperOptions(context),
+        onLongPress: () => _openGalleryDirectly(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -158,6 +166,27 @@ class WallpaperTile extends StatelessWidget {
                       ),
                     ),
                   ),
+
+                  // Expand/Gallery icon
+                  Positioned(
+                    bottom: 8,
+                    right: 8,
+                    child: GestureDetector(
+                      onTap: () => _openGalleryDirectly(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.fullscreen,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -232,17 +261,52 @@ class WallpaperTile extends StatelessWidget {
   void _showWallpaperOptions(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      builder: (context) => WallpaperOptionsSheet(wallpaper: wallpaper),
+      builder: (context) => WallpaperOptionsSheet(
+        wallpaper: wallpaper,
+        wallpaperType: wallpaperType,
+      ),
+    );
+  }
+
+  void _openGalleryDirectly(BuildContext context) {
+    // Get wallpapers from the current tab only
+    final wallpaperState = context.read<WallpaperBloc>().state;
+    List<Wallpaper> tabWallpapers = [];
+    int currentIndex = 0;
+
+    if (wallpaperState is WallpaperLoaded) {
+      // Get wallpapers from the current tab only
+      tabWallpapers = wallpaperType == WallpaperType.public
+          ? wallpaperState.publicWallpapers
+          : wallpaperState.privateWallpapers;
+
+      // Find the index of the current wallpaper in the tab
+      currentIndex = tabWallpapers.indexWhere((w) => w.id == wallpaper.id);
+      if (currentIndex == -1) currentIndex = 0;
+    } else {
+      // Fallback to just this wallpaper if state is not loaded
+      tabWallpapers = [wallpaper];
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => WallpaperGalleryScreen(
+          wallpapers: tabWallpapers,
+          initialIndex: currentIndex,
+        ),
+      ),
     );
   }
 }
 
 class WallpaperOptionsSheet extends StatelessWidget {
   final Wallpaper wallpaper;
+  final WallpaperType wallpaperType;
 
   const WallpaperOptionsSheet({
     super.key,
     required this.wallpaper,
+    required this.wallpaperType,
   });
 
   @override

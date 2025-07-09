@@ -4,6 +4,7 @@ import 'database_service.dart';
 import 'wallpaper_service.dart';
 import 'settings_service.dart';
 import 'logging_service.dart';
+import 'persistent_logging_service.dart';
 import '../models/wallpaper.dart';
 import '../models/app_settings.dart';
 
@@ -15,6 +16,7 @@ class WallpaperRotationService {
   final WallpaperService _wallpaperService = WallpaperService();
   final SettingsService _settingsService = SettingsService();
   final LoggingService _logger = LoggingService();
+  final PersistentLoggingService _persistentLogger = PersistentLoggingService();
 
   Timer? _rotationTimer;
   AppSettings? _currentSettings;
@@ -82,6 +84,19 @@ class WallpaperRotationService {
         metadata: {'interval_seconds': intervalSeconds},
       );
 
+      // Log to persistent logger that foreground rotation is starting
+      await _persistentLogger.info(
+        'Starting foreground wallpaper rotation (timer-based)',
+        category: 'ForegroundRotation',
+        metadata: {
+          'interval_seconds': intervalSeconds,
+          'interval_minutes': (intervalSeconds / 60).ceil(),
+          'rotation_type': _currentSettings?.wallpaperRotationType.toString(),
+          'private_mode': _currentSettings?.privateModeEnabled,
+          'note': 'Works with any interval when app is active/background'
+        },
+      );
+
       // Create timer for periodic rotation
       _rotationTimer = Timer.periodic(intervalDuration, (_) async {
         await _performRotation();
@@ -91,6 +106,14 @@ class WallpaperRotationService {
         'Error starting wallpaper rotation: $e',
         category: LoggingService.categoryWallpaper,
         stackTrace: e.toString(),
+      );
+
+      await _persistentLogger.error(
+        'Failed to start foreground wallpaper rotation',
+        category: 'ForegroundRotation',
+        metadata: {
+          'error': e.toString(),
+        },
       );
     }
   }
@@ -106,12 +129,25 @@ class WallpaperRotationService {
           'Wallpaper rotation stopped',
           category: LoggingService.categoryWallpaper,
         );
+
+        await _persistentLogger.info(
+          'Foreground wallpaper rotation stopped',
+          category: 'ForegroundRotation',
+        );
       }
     } catch (e) {
       await _logger.error(
         'Error stopping wallpaper rotation: $e',
         category: LoggingService.categoryWallpaper,
         stackTrace: e.toString(),
+      );
+
+      await _persistentLogger.error(
+        'Failed to stop foreground wallpaper rotation',
+        category: 'ForegroundRotation',
+        metadata: {
+          'error': e.toString(),
+        },
       );
     }
   }

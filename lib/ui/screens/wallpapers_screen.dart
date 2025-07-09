@@ -16,24 +16,147 @@ class WallpapersScreen extends StatefulWidget {
 }
 
 class _WallpapersScreenState extends State<WallpapersScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   final AuthService _authService = AuthService();
+  bool _isPrivateAuthenticated = false;
+  bool _isAuthenticating = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+
+    // Listen to tab changes
+    _tabController.addListener(_onTabChanged);
+
     // Load wallpapers when screen initializes
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<WallpaperBloc>().add(const LoadWallpapers());
     });
+
+    // Add the observer
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
+
+    // Remove the observer
+    WidgetsBinding.instance.removeObserver(this);
+
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index == 1 &&
+        !_isPrivateAuthenticated &&
+        !_isAuthenticating) {
+      // User is trying to access private tab and hasn't authenticated yet
+      // Automatically trigger authentication immediately
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _authenticateForPrivateAccess();
+      });
+    }
+  }
+
+  Future<void> _authenticateForPrivateAccess() async {
+    if (_isAuthenticating) {
+      return;
+    }
+
+    setState(() {
+      _isAuthenticating = true;
+    });
+
+    try {
+      final success = await _authService.authenticateForPrivateMode();
+
+      if (mounted) {
+        setState(() {
+          _isPrivateAuthenticated = success;
+          _isAuthenticating = false;
+        });
+
+        if (!success) {
+          // Clear previous SnackBars and show new one
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Authentication failed or was cancelled. Tap "Authenticate" to try again.'),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 4),
+            ),
+          );
+        } else {
+          // Clear any previous error messages
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Authentication successful!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isAuthenticating = false;
+        });
+
+        // Clear previous SnackBars and show error
+        ScaffoldMessenger.of(context).clearSnackBars();
+
+        String errorMessage = 'Authentication error: $e';
+        if (e.toString().contains('no_fragment_activity')) {
+          errorMessage =
+              'Biometric authentication unavailable. Please ensure your device has biometric authentication enabled.';
+        } else if (e.toString().contains('NotAvailable')) {
+          errorMessage =
+              'Biometric authentication is not available on this device.';
+        } else if (e.toString().contains('NotEnrolled')) {
+          errorMessage =
+              'No biometric credentials enrolled. Please set up fingerprint or face unlock in device settings.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    // Reset authentication when app goes to background for security
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _resetPrivateAuthentication();
+    }
+  }
+
+  void _resetPrivateAuthentication() {
+    if (_isPrivateAuthenticated) {
+      setState(() {
+        _isPrivateAuthenticated = false;
+      });
+
+      // Switch back to public tab if user was on private tab
+      if (_tabController.index == 1) {
+        _tabController.animateTo(0);
+      }
+    }
   }
 
   @override
@@ -64,6 +187,7 @@ class _WallpapersScreenState extends State<WallpapersScreen>
       body: BlocConsumer<WallpaperBloc, WallpaperState>(
         listener: (context, state) {
           if (state is WallpaperError) {
+            ScaffoldMessenger.of(context).clearSnackBars();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.message),
@@ -71,6 +195,7 @@ class _WallpapersScreenState extends State<WallpapersScreen>
               ),
             );
           } else if (state is WallpaperOperationSuccess) {
+            ScaffoldMessenger.of(context).clearSnackBars();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.message),
@@ -121,23 +246,7 @@ class _WallpapersScreenState extends State<WallpapersScreen>
                   wallpapers: state.publicWallpapers,
                   type: WallpaperType.public,
                 ),
-                FutureBuilder<bool>(
-                  future: _checkPrivateAccess(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-
-                    if (snapshot.data == true) {
-                      return WallpaperGrid(
-                        wallpapers: state.privateWallpapers,
-                        type: WallpaperType.private,
-                      );
-                    } else {
-                      return _buildPrivateAccessDenied();
-                    }
-                  },
-                ),
+                _buildPrivateTab(state.privateWallpapers),
               ],
             );
           }
@@ -151,35 +260,80 @@ class _WallpapersScreenState extends State<WallpapersScreen>
     );
   }
 
-  Future<bool> _checkPrivateAccess() async {
-    return await _authService.authenticateForPrivateMode();
+  Widget _buildPrivateTab(List<Wallpaper> privateWallpapers) {
+    if (_isAuthenticating) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Authenticating...'),
+          ],
+        ),
+      );
+    }
+
+    if (_isPrivateAuthenticated) {
+      return WallpaperGrid(
+        wallpapers: privateWallpapers,
+        type: WallpaperType.private,
+      );
+    } else {
+      return _buildPrivateAccessDenied();
+    }
   }
 
   Widget _buildPrivateAccessDenied() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.lock_outline,
-            size: 64,
-            color: Theme.of(context).colorScheme.outline,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Private wallpapers are protected',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text('Please authenticate to access private wallpapers'),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {}); // Trigger rebuild to re-check authentication
-            },
-            child: const Text('Authenticate'),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.lock_outline,
+              size: 64,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Private wallpapers are protected',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Please use biometric authentication to access private wallpapers',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _authenticateForPrivateAccess,
+                icon: const Icon(Icons.fingerprint),
+                label: const Text('Authenticate'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  _tabController.animateTo(0);
+                },
+                icon: const Icon(Icons.public),
+                label: const Text('Switch to Public Tab'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

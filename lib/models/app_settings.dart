@@ -14,7 +14,7 @@ class AppSettings extends Equatable {
   const AppSettings({
     this.autoRefreshEnabled = false,
     this.refreshIntervalMinutes = 30,
-    this.privateModeEnabled = false,
+    this.privateModeEnabled = true, // Enable private mode protection by default
     this.biometricAuthEnabled = true,
     this.wallpaperDirectory = '',
     this.downloadOnWifiOnly = true,

@@ -1,0 +1,2 @@
+# Placeholder for wallpaper images
+This directory will contain wallpapers downloaded or selected by users.

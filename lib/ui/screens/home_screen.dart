@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:ui';
 import '../../bloc/wallpaper/wallpaper_bloc.dart';
 import '../../bloc/wallpaper/wallpaper_event.dart';
 import '../../bloc/wallpaper/wallpaper_state.dart';
@@ -22,6 +23,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  // Track private authentication status globally for the home screen
+  bool _isPrivateAuthenticated = false;
 
   @override
   void initState() {
@@ -35,16 +38,22 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _updatePrivateAuthStatus(bool isAuthenticated) {
+    setState(() {
+      _isPrivateAuthenticated = isAuthenticated;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        children: const [
-          _HomeTab(),
-          WallpapersScreen(),
-          SettingsScreen(),
-          LogsScreen(),
+        children: [
+          _HomeTab(isPrivateAuthenticated: _isPrivateAuthenticated),
+          WallpapersScreen(onPrivateAuthChanged: _updatePrivateAuthStatus),
+          const SettingsScreen(),
+          const LogsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -82,7 +91,9 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeTab extends StatelessWidget {
-  const _HomeTab();
+  final bool isPrivateAuthenticated;
+
+  const _HomeTab({required this.isPrivateAuthenticated});
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +205,8 @@ class _HomeTab extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildRecentWallpapers(context, wallpaperState.wallpapers),
+                    _buildRecentWallpapers(context, wallpaperState.wallpapers,
+                        isPrivateAuthenticated),
                   ],
                 ],
               ),
@@ -205,8 +217,8 @@ class _HomeTab extends StatelessWidget {
     );
   }
 
-  Widget _buildRecentWallpapers(
-      BuildContext context, List<Wallpaper> wallpapers) {
+  Widget _buildRecentWallpapers(BuildContext context,
+      List<Wallpaper> wallpapers, bool isPrivateAuthenticated) {
     final recentWallpapers = wallpapers.take(4).toList();
 
     return SizedBox(
@@ -216,6 +228,9 @@ class _HomeTab extends StatelessWidget {
         itemCount: recentWallpapers.length,
         itemBuilder: (context, index) {
           final wallpaper = recentWallpapers[index];
+          final isPrivateWallpaper = wallpaper.type == WallpaperType.private;
+          final shouldBlur = isPrivateWallpaper && !isPrivateAuthenticated;
+
           return Container(
             width: 100,
             margin: const EdgeInsets.only(right: 12),
@@ -230,25 +245,74 @@ class _HomeTab extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                     ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          // Navigate to wallpapers tab
-                          // This would need to be implemented with proper navigation
-                        },
-                      ),
+                    child: Stack(
+                      children: [
+                        // Blur overlay for private wallpapers
+                        if (shouldBlur)
+                          Positioned.fill(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: BackdropFilter(
+                                filter:
+                                    ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.3),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.lock,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        // Tap area
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              // Navigate to wallpapers tab
+                              // This would need to be implemented with proper navigation
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  wallpaper.name,
-                  style: Theme.of(context).textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (isPrivateWallpaper)
+                      Icon(
+                        Icons.lock,
+                        size: 12,
+                        color: shouldBlur
+                            ? Theme.of(context).colorScheme.outline
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                    if (isPrivateWallpaper) const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        wallpaper.name,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: shouldBlur
+                                  ? Theme.of(context).colorScheme.outline
+                                  : null,
+                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

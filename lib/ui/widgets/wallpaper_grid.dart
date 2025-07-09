@@ -336,6 +336,26 @@ class WallpaperOptionsSheet extends StatelessWidget {
 
           _buildActionTile(
             context,
+            icon: wallpaper.type == WallpaperType.private
+                ? Icons.public
+                : Icons.lock,
+            title: wallpaper.type == WallpaperType.private
+                ? 'Move to Public'
+                : 'Move to Private',
+            onTap: () {
+              Navigator.of(context).pop();
+              final newType = wallpaper.type == WallpaperType.private
+                  ? WallpaperType.public
+                  : WallpaperType.private;
+              context.read<WallpaperBloc>().add(
+                    UpdateWallpaperType(
+                        wallpaperId: wallpaper.id, type: newType),
+                  );
+            },
+          ),
+
+          _buildActionTile(
+            context,
             icon: wallpaper.isFavorite ? Icons.favorite : Icons.favorite_border,
             title: wallpaper.isFavorite
                 ? 'Remove from Favorites'

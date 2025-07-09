@@ -125,3 +125,16 @@ class UpdateWallpaperTags extends WallpaperEvent {
   @override
   List<Object?> get props => [wallpaperId, tags];
 }
+
+class UpdateWallpaperType extends WallpaperEvent {
+  final String wallpaperId;
+  final WallpaperType type;
+
+  const UpdateWallpaperType({
+    required this.wallpaperId,
+    required this.type,
+  });
+
+  @override
+  List<Object?> get props => [wallpaperId, type];
+}

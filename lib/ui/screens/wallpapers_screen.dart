@@ -9,7 +9,9 @@ import '../widgets/wallpaper_grid.dart';
 import '../widgets/add_wallpaper_dialog.dart';
 
 class WallpapersScreen extends StatefulWidget {
-  const WallpapersScreen({super.key});
+  final void Function(bool)? onPrivateAuthChanged;
+
+  const WallpapersScreen({super.key, this.onPrivateAuthChanged});
 
   @override
   State<WallpapersScreen> createState() => _WallpapersScreenState();
@@ -79,6 +81,9 @@ class _WallpapersScreenState extends State<WallpapersScreen>
           _isPrivateAuthenticated = success;
           _isAuthenticating = false;
         });
+
+        // Notify parent widget about authentication status change
+        widget.onPrivateAuthChanged?.call(success);
 
         if (!success) {
           // Clear previous SnackBars and show new one
@@ -151,6 +156,9 @@ class _WallpapersScreenState extends State<WallpapersScreen>
       setState(() {
         _isPrivateAuthenticated = false;
       });
+
+      // Notify parent widget about authentication status change
+      widget.onPrivateAuthChanged?.call(false);
 
       // Switch back to public tab if user was on private tab
       if (_tabController.index == 1) {

@@ -40,6 +40,7 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
     on<SetRandomWallpaper>(_onSetRandomWallpaper);
     on<SetRandomBothWallpapers>(_onSetRandomBothWallpapers);
     on<UpdateWallpaperTags>(_onUpdateWallpaperTags);
+    on<UpdateWallpaperType>(_onUpdateWallpaperType);
   }
 
   Future<void> _onLoadWallpapers(
@@ -634,6 +635,56 @@ class WallpaperBloc extends Bloc<WallpaperEvent, WallpaperState> {
       );
       emit(WallpaperError(
           message: 'Failed to update tags', details: e.toString()));
+    }
+  }
+
+  Future<void> _onUpdateWallpaperType(
+    UpdateWallpaperType event,
+    Emitter<WallpaperState> emit,
+  ) async {
+    try {
+      final wallpapers = await _databaseService.getAllWallpapers();
+      final wallpaper =
+          wallpapers.where((w) => w.id == event.wallpaperId).firstOrNull;
+
+      if (wallpaper != null) {
+        final updatedWallpaper = wallpaper.copyWith(type: event.type);
+        await _databaseService.updateWallpaper(updatedWallpaper);
+
+        await _logger.info(
+          'Wallpaper type updated: ${wallpaper.name} -> ${event.type.name}',
+          category: LoggingService.categoryWallpaper,
+          metadata: {
+            'old_type': wallpaper.type.name,
+            'new_type': event.type.name
+          },
+        );
+
+        // Reload wallpapers to get updated lists
+        final updatedWallpapers = await _databaseService.getAllWallpapers();
+        final publicWallpapers = updatedWallpapers
+            .where((w) => w.type == WallpaperType.public)
+            .toList();
+        final privateWallpapers = updatedWallpapers
+            .where((w) => w.type == WallpaperType.private)
+            .toList();
+
+        // Show success message
+        emit(WallpaperOperationSuccess(
+          message: 'Wallpaper moved to ${event.type.name} collection',
+          wallpapers: updatedWallpapers,
+          publicWallpapers: publicWallpapers,
+          privateWallpapers: privateWallpapers,
+        ));
+      }
+    } catch (e) {
+      await _logger.error(
+        'Error updating wallpaper type: $e',
+        category: LoggingService.categoryWallpaper,
+        stackTrace: e.toString(),
+      );
+      emit(WallpaperError(
+          message: 'Failed to update wallpaper type', details: e.toString()));
     }
   }
 }

@@ -24,6 +24,10 @@ class _WallpapersScreenState extends State<WallpapersScreen>
   bool _isPrivateAuthenticated = false;
   bool _isAuthenticating = false;
 
+  // Store last known wallpapers to prevent disappearing during operations
+  List<Wallpaper> _lastKnownPublicWallpapers = [];
+  List<Wallpaper> _lastKnownPrivateWallpapers = [];
+
   @override
   void initState() {
     super.initState();
@@ -253,29 +257,75 @@ class _WallpapersScreenState extends State<WallpapersScreen>
             );
           }
 
-          if (state is WallpaperLoaded || state is WallpaperOperationSuccess) {
+          if (state is WallpaperLoaded ||
+              state is WallpaperOperationSuccess ||
+              state is WallpaperOperationInProgress) {
             // Extract wallpaper lists from either state type
-            List<Wallpaper> publicWallpapers;
-            List<Wallpaper> privateWallpapers;
+            List<Wallpaper> publicWallpapers = [];
+            List<Wallpaper> privateWallpapers = [];
 
             if (state is WallpaperLoaded) {
               publicWallpapers = state.publicWallpapers;
               privateWallpapers = state.privateWallpapers;
-            } else {
-              // state is WallpaperOperationSuccess
-              final successState = state as WallpaperOperationSuccess;
-              publicWallpapers = successState.publicWallpapers;
-              privateWallpapers = successState.privateWallpapers;
+              // Update stored wallpapers
+              _lastKnownPublicWallpapers = publicWallpapers;
+              _lastKnownPrivateWallpapers = privateWallpapers;
+            } else if (state is WallpaperOperationSuccess) {
+              publicWallpapers = state.publicWallpapers;
+              privateWallpapers = state.privateWallpapers;
+              // Update stored wallpapers
+              _lastKnownPublicWallpapers = publicWallpapers;
+              _lastKnownPrivateWallpapers = privateWallpapers;
+            } else if (state is WallpaperOperationInProgress) {
+              // Use last known wallpapers during operation
+              publicWallpapers = _lastKnownPublicWallpapers;
+              privateWallpapers = _lastKnownPrivateWallpapers;
             }
 
-            return TabBarView(
-              controller: _tabController,
+            return Stack(
               children: [
-                WallpaperGrid(
-                  wallpapers: publicWallpapers,
-                  type: WallpaperType.public,
+                TabBarView(
+                  controller: _tabController,
+                  children: [
+                    WallpaperGrid(
+                      wallpapers: publicWallpapers,
+                      type: WallpaperType.public,
+                    ),
+                    _buildPrivateTab(privateWallpapers),
+                  ],
                 ),
-                _buildPrivateTab(privateWallpapers),
+                // Show loading indicator at the bottom during operations
+                if (state is WallpaperOperationInProgress)
+                  Positioned(
+                    bottom: 16,
+                    left: 16,
+                    right: 16,
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                state.operation,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           }

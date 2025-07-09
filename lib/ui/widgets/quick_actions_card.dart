@@ -107,7 +107,11 @@ class QuickActionsCard extends StatelessWidget {
 
   Future<void> _pickFromGallery(BuildContext context) async {
     final picker = ImagePicker();
-    final result = await picker.pickImage(source: ImageSource.gallery);
+    final result = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 100, // Use original quality
+      requestFullMetadata: false, // Don't request metadata
+    );
 
     if (result != null) {
       if (context.mounted) {

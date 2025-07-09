@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:timezone/data/latest.dart' as tz;
 import 'services/database_service.dart';
 import 'services/background_service.dart';
 import 'services/permission_service.dart';
 import 'services/logging_service.dart';
 import 'services/persistent_logging_service.dart';
+import 'services/notification_service.dart';
 import 'bloc/wallpaper/wallpaper_bloc.dart';
 import 'bloc/settings/settings_bloc.dart';
 import 'bloc/logs/logs_bloc.dart';
@@ -21,10 +23,38 @@ void main() async {
 
 Future<void> _initializeApp() async {
   try {
+    // Initialize timezone data for notifications
+    tz.initializeTimeZones();
+
     // Initialize persistent logging first
     final persistentLogger = PersistentLoggingService();
     await persistentLogger.initialize();
     await persistentLogger.info('App started', category: 'AppInit');
+
+    // Initialize notification service
+    final notificationService = NotificationService();
+    await notificationService.initialize().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {
+        persistentLogger.warning(
+          'Notification service initialization timed out',
+          category: 'Notifications',
+        );
+        return false;
+      },
+    );
+
+    // Request notification permissions
+    await notificationService.requestPermissions().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {
+        persistentLogger.info(
+          'Notification permission request will continue in background',
+          category: 'Notifications',
+        );
+        return false;
+      },
+    );
 
     // Initialize database service with timeout to prevent hanging
     final databaseService = DatabaseService();

@@ -60,6 +60,9 @@ dependencies:
   # Background services
   workmanager: ^0.5.2
   
+  # Notifications
+  flutter_local_notifications: ^17.2.2
+  
   # UI & Icons
   google_fonts: ^6.2.1
   icons_plus: ^5.0.0

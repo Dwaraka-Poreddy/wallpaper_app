@@ -3,11 +3,15 @@ import 'package:flutter/services.dart';
 import '../models/wallpaper.dart';
 import 'logging_service.dart';
 import 'database_service.dart';
+import 'notification_service.dart';
+import 'settings_service.dart';
 
 class WallpaperService {
   static final WallpaperService _instance = WallpaperService._internal();
   final LoggingService _logger = LoggingService();
   final DatabaseService _databaseService = DatabaseService();
+  final NotificationService _notificationService = NotificationService();
+  final SettingsService _settingsService = SettingsService();
 
   // Platform channel for custom wallpaper setting
   static const MethodChannel _channel = MethodChannel('wallpaper_manager');
@@ -253,6 +257,17 @@ class WallpaperService {
         // Update last used timestamp
         await _databaseService.updateWallpaperLastUsed(wallpaper.id);
 
+        // Show notification for wallpaper update if enabled
+        final settings = await _settingsService.getSettings();
+        if (settings.enableNotifications) {
+          final String updateType =
+              isLockScreen ? 'Lock Screen' : 'Home Screen';
+          await _notificationService.showWallpaperUpdateNotification(
+            wallpaper: wallpaper,
+            updateType: updateType,
+          );
+        }
+
         await _logger.info(
           'Wallpaper set by ID: ${wallpaper.name}',
           category: LoggingService.categoryWallpaper,
@@ -302,6 +317,15 @@ class WallpaperService {
       if (result) {
         // Update last used timestamp
         await _databaseService.updateWallpaperLastUsed(wallpaper.id);
+
+        // Show notification for wallpaper update if enabled
+        final settings = await _settingsService.getSettings();
+        if (settings.enableNotifications) {
+          await _notificationService.showWallpaperUpdateNotification(
+            wallpaper: wallpaper,
+            updateType: 'Both',
+          );
+        }
 
         await _logger.info(
           'Wallpaper set for both screens by ID: ${wallpaper.name}',

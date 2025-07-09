@@ -4,6 +4,7 @@ import 'database_service.dart';
 import 'settings_service.dart';
 import 'wallpaper_service.dart';
 import 'persistent_logging_service.dart';
+import 'notification_service.dart';
 import '../models/wallpaper.dart';
 import '../models/app_settings.dart';
 import 'dart:math';
@@ -132,6 +133,10 @@ void callbackDispatcher() {
       final settingsService = SettingsService();
       final databaseService = DatabaseService();
       final wallpaperService = WallpaperService();
+      final notificationService = NotificationService();
+
+      // Initialize notification service
+      await notificationService.initialize();
 
       // Get current settings
       final settings = await settingsService.getSettings();
@@ -236,6 +241,15 @@ void callbackDispatcher() {
         );
         await databaseService.updateWallpaper(updatedWallpaper);
 
+        // Show notification for successful background rotation if enabled
+        if (settings.enableNotifications) {
+          await notificationService.showWallpaperUpdateNotification(
+            wallpaper: selectedWallpaper,
+            updateType: 'Both',
+            isFromBackground: true,
+          );
+        }
+
         await persistentLogger.backgroundWallpaperAttempt(
           isPrivateMode: settings.privateModeEnabled,
           wallpaperType: settings.wallpaperRotationType.toString(),
@@ -277,6 +291,15 @@ void callbackDispatcher() {
           duration: DateTime.now().difference(startTime).inMilliseconds,
         );
 
+        // Show error notification for failed background rotation if enabled
+        if (settings.enableNotifications) {
+          await notificationService.showBackgroundRotationNotification(
+            status: 'Failed to rotate wallpaper',
+            details: 'Error: ${wallpaperError.toString()}',
+            isError: true,
+          );
+        }
+
         developer.log(
           'Error setting wallpaper in background: $wallpaperError',
           name: 'WallpaperBackgroundTask',
@@ -299,6 +322,21 @@ void callbackDispatcher() {
         error: e.toString(),
         duration: DateTime.now().difference(startTime).inMilliseconds,
       );
+
+      // Show error notification for background task failure
+      final notificationService = NotificationService();
+      await notificationService.initialize();
+
+      // Check if notifications are enabled
+      final settingsService = SettingsService();
+      final settings = await settingsService.getSettings();
+      if (settings.enableNotifications) {
+        await notificationService.showBackgroundRotationNotification(
+          status: 'Background task failed',
+          details: 'Error: ${e.toString()}',
+          isError: true,
+        );
+      }
 
       developer.log(
         'Error in background task: $e',

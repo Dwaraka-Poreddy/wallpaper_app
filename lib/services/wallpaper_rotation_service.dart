@@ -5,6 +5,7 @@ import 'wallpaper_service.dart';
 import 'settings_service.dart';
 import 'logging_service.dart';
 import 'persistent_logging_service.dart';
+import 'notification_service.dart';
 import '../models/wallpaper.dart';
 import '../models/app_settings.dart';
 
@@ -17,6 +18,7 @@ class WallpaperRotationService {
   final SettingsService _settingsService = SettingsService();
   final LoggingService _logger = LoggingService();
   final PersistentLoggingService _persistentLogger = PersistentLoggingService();
+  final NotificationService _notificationService = NotificationService();
 
   Timer? _rotationTimer;
   AppSettings? _currentSettings;
@@ -292,6 +294,16 @@ class WallpaperRotationService {
 
       // Update last used timestamp
       await _databaseService.updateWallpaperLastUsed(wallpaper.id);
+
+      // Show notification for automatic rotation if enabled
+      final settings = await _settingsService.getSettings();
+      if (settings.enableNotifications) {
+        await _notificationService.showWallpaperUpdateNotification(
+          wallpaper: wallpaper,
+          updateType: 'Both',
+          isFromBackground: true,
+        );
+      }
     } catch (e) {
       await _logger.error(
         'Error setting wallpaper for both screens: $e',
